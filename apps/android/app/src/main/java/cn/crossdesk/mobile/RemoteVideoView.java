@@ -54,6 +54,9 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     private int buttonsMissingFromState;
     private float wheelX, wheelY;
     private boolean gameMode, nativeTouch;
+    private final HuaweiWheelGesture huaweiWheel;
+    private boolean huaweiWheelEnabled;
+    private MotionEvent huaweiWheelDown;
     private final java.util.Set<Integer> contacts = new java.util.HashSet<>();
 
     void positionMouseBar(VirtualMouseBar bar, float maxX, float maxY) {
@@ -138,6 +141,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         Rect bounds=new Rect();video.getGlobalVisibleRect(bounds);return bounds;
     }
     void releaseMouse() {
+        clearHuaweiWheel();
         clearHardwarePress();
         wheelX = wheelY = 0;
         cancelContacts();
@@ -150,6 +154,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
     RemoteVideoView(Context context, NativeSession session) {
         super(context); this.session = session;
+        huaweiWheel = new HuaweiWheelGesture(ViewConfiguration.get(context).getScaledVerticalScrollFactor());
         mouseInput = new RemoteMouseInput(this::sendMouse);
         mouseInput.relativeMotion = this::moveRelative;
         setBackgroundColor(Color.BLACK);
@@ -186,6 +191,7 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         dragSlop = ViewConfiguration.get(context).getScaledTouchSlop();
         pinchSlop = dragSlop * .5f;
         cursor.setOnGenericMotionListener((v, event) -> {
+            observeHuaweiMouse(event);
             if (isMouse(event)) return hardwareMouse(event);
             if (!point(event)) return true;
             if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
@@ -304,6 +310,8 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     }
 
     void inputDeviceRemoved(int id) {
+        // A removed mouse must not leave an anchor for a later synthetic touch.
+        clearHuaweiWheel();
         if (hardwareDragDevice == id) {
             mouseInput.hardwareButtons(0);
             clearHardwarePress();
@@ -389,7 +397,58 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
         }
         return true;
     }
+    void setHuaweiWheelEnabled(boolean enabled) {
+        releaseMouse();
+        huaweiWheelEnabled = enabled;
+    }
+    private void clearHuaweiWheel() {
+        huaweiWheel.reset();
+        if (huaweiWheelDown != null) { huaweiWheelDown.recycle(); huaweiWheelDown = null; }
+    }
+    private void observeHuaweiMouse(MotionEvent event) {
+        if (!huaweiWheelEnabled || !isMouse(event)) return;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_HOVER_MOVE || action == MotionEvent.ACTION_HOVER_ENTER
+                || action == MotionEvent.ACTION_UP)
+            huaweiWheel.mousePosition(event.getX(), event.getY(), event.getButtonState());
+        else if (event.getButtonState() != 0) clearHuaweiWheel();
+    }
     private boolean touch(MotionEvent e) {
+        if (huaweiWheelEnabled && !pictureInPicture && !gameMode && hasWindowFocus()) {
+            observeHuaweiMouse(e);
+            boolean candidate = e.getToolType(0) == MotionEvent.TOOL_TYPE_UNKNOWN
+                    && e.isFromSource(android.view.InputDevice.SOURCE_TOUCHSCREEN)
+                    && e.getButtonState() == 0
+                    && (e.getActionMasked() != MotionEvent.ACTION_DOWN || viewport.contains(e.getX(), e.getY()));
+            int result = huaweiWheel.handle(e.getActionMasked(), e.getDeviceId(), e.getPointerId(0),
+                    e.getPointerCount(), candidate, e.getX(), e.getY());
+            if (result == HuaweiWheelGesture.START) {
+                if (huaweiWheelDown != null) huaweiWheelDown.recycle();
+                huaweiWheelDown = MotionEvent.obtain(e);
+                return true;
+            }
+            if (result == HuaweiWheelGesture.REPLAY) {
+                if (huaweiWheelDown != null) {
+                    MotionEvent down = huaweiWheelDown; huaweiWheelDown = null;
+                    try { touchOriginal(down); } finally { down.recycle(); }
+                }
+                return touchOriginal(e);
+            }
+            if (result != HuaweiWheelGesture.PASS) {
+                if (result != 0) {
+                    mouseInput.hardwareScroll(0, result);
+                    if (huaweiWheelDown != null) { huaweiWheelDown.recycle(); huaweiWheelDown = null; }
+                }
+                if (e.getActionMasked() == MotionEvent.ACTION_UP
+                        || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    if (huaweiWheelDown != null) { huaweiWheelDown.recycle(); huaweiWheelDown = null; }
+                }
+                return true;
+            }
+        }
+        return touchOriginal(e);
+    }
+    private boolean touchOriginal(MotionEvent e) {
         if (isMouse(e)) return hardwareMouse(e);
         if (!pictureInPicture && !gameMode && nativeTouchEnabled() && session.supportsNativeTouch()
                 && e.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {
@@ -498,6 +557,10 @@ final class RemoteVideoView extends FrameLayout implements SurfaceHolder.Callbac
     @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) { }
     @Override public void surfaceDestroyed(SurfaceHolder holder) { releaseMouse(); session.surface(null); }
     @Override protected void onDetachedFromWindow() { releaseMouse(); super.onDetachedFromWindow(); }
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus) clearHuaweiWheel();
+    }
     private final class Cursor extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path arrow = new Path();
