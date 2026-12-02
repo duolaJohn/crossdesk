@@ -12,7 +12,9 @@ import zipfile
 def verify_package_version(badging, version_name, version_code):
     package = next((line for line in badging.splitlines() if line.startswith('package: ')), '')
     attributes = dict(re.findall(r"(\w+)='([^']*)'", package))
-    expected = {'name': 'cn.crossdesk.mobile', 'versionName': version_name, 'versionCode': str(version_code)}
+    expected = {'versionName': version_name, 'versionCode': str(version_code)}
+    if attributes.get('name') not in ('cn.crossdesk.mobile', 'cn.crossdesk.mobile.matepad'):
+        raise ValueError('Unexpected Android application ID')
     for key, value in expected.items():
         if attributes.get(key) != value:
             raise ValueError(f'Unexpected APK {key}: expected {value!r}, got {attributes.get(key)!r}')

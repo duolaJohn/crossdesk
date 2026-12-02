@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="huawei_wheel_compat">华为滚轮兼容</string>
+    <string name="huawei_wheel_hint">仅在实体滚轮变成移动或拖动指针时开启。正常鼠标和手指操作保持原方式。</string>
+</resources>

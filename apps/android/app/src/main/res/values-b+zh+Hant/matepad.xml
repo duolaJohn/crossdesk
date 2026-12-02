@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="huawei_wheel_compat">華為滾輪相容</string>
+    <string name="huawei_wheel_hint">僅在實體滾輪變成移動或拖曳指標時開啟。正常滑鼠與手指操作維持原方式。</string>
+</resources>

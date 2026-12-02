@@ -6,6 +6,7 @@ android {
     ndkVersion = '28.2.13676358'
     defaultConfig {
         applicationId = 'cn.crossdesk.mobile'
+        manifestPlaceholders = [appLabel: 'CrossDesk']
         minSdk = 26
         targetSdk = 36
         versionCode = providers.gradleProperty('crossdeskVersionCode').get().toInteger()
@@ -21,11 +22,19 @@ android {
     sourceSets.main.assets.srcDirs += [layout.buildDirectory.dir('generated/notices')]
     sourceSets.androidTest.java.srcDirs = ['../test/android/java']
     sourceSets.androidTest.assets.srcDirs = ['../test/android/assets']
-    buildTypes.release { minifyEnabled = false }
+    buildTypes {
+        release { minifyEnabled = false }
+        debug {
+            applicationIdSuffix = '.matepad'
+            manifestPlaceholders = [appLabel: 'CrossDesk MatePad']
+        }
+    }
+    sourceSets.test.java.srcDirs = ['../test/unit/java']
     packaging.jniLibs.useLegacyPackaging = false
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     androidTestImplementation 'androidx.test:runner:1.7.0'
     androidTestImplementation 'androidx.test.ext:junit:1.3.0'
 }
@@ -41,3 +50,8 @@ tasks.register('generateNotices', Exec) {
     commandLine 'python3', 'scripts/generate_notices.py'
 }
 tasks.named('preBuild').configure { dependsOn 'generateNotices' }
+
+// The existing cloud workflow assembles Debug; require the input regression first.
+tasks.configureEach {
+    if (name == 'assembleDebug') dependsOn 'testDebugUnitTest'
+}

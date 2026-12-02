@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="huawei_wheel_compat">Huawei wheel compatibility</string>
+    <string name="huawei_wheel_hint">For Huawei tablets that report mouse-wheel input as touch. Enable only if the physical wheel moves or drags the remote pointer.</string>
+</resources>
